@@ -171,6 +171,10 @@ class TestSubaruAngleSafetyBase(TestSubaruSafetyBase, common.AngleSteeringSafety
     values = {"Cruise_Activated": enable}
     return self.packer.make_can_msg_safety("ES_Status", self.ALT_MAIN_BUS, values)
 
+  def _acc_state_msg(self, enable):
+    values = {"Cruise_On": enable}
+    return self.packer.make_can_msg_safety("ES_DashStatus", SUBARU_CAM_BUS, values)
+
   def test_rx_wrong_bus(self):
     for make_msg, get_value in ((self._angle_meas_msg, self.safety.get_angle_meas_max),
                                 (self._pcm_status_msg, self.safety.get_controls_allowed)):

@@ -65,6 +65,7 @@
 #define SUBARU_LKAS_ANGLE_RX_CHECKS(alt_bus) \
   SUBARU_COMMON_RX_CHECKS((alt_bus), MSG_SUBARU_ES_Status) \
   {.msg = {{MSG_SUBARU_Steering_2,      SUBARU_MAIN_BUS, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_ES_DashStatus,   SUBARU_CAM_BUS,  8, 10U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 static uint32_t subaru_get_checksum(const CANPacket_t *msg) {
   return (uint8_t)msg->data[0];
@@ -105,15 +106,17 @@ static void subaru_rx_hook(const CANPacket_t *msg) {
   }
 
   // enter controls on rising edge of ACC, exit controls on ACC off
+  // CruiseControl is always zero on LKAS_ANGLE cars, use ES_Status and ES_DashStatus instead
   if (safety_setup.subaru_lkas_angle && msg_matches(msg, MSG_SUBARU_ES_Status, alt_main_bus)) {
     bool cruise_engaged = GET_BIT(msg, 29U);
     pcm_cruise_check(cruise_engaged);
   }
-  if (msg_matches(msg, MSG_SUBARU_CruiseControl, alt_main_bus)) {
-    if (!safety_setup.subaru_lkas_angle) {
-      bool cruise_engaged = GET_BIT(msg, 41U);
-      pcm_cruise_check(cruise_engaged);
-    }
+  if (safety_setup.subaru_lkas_angle && msg_matches(msg, MSG_SUBARU_ES_DashStatus, SUBARU_CAM_BUS)) {
+    safety.acc_main_on = GET_BIT(msg, 49U);
+  }
+  if (!safety_setup.subaru_lkas_angle && msg_matches(msg, MSG_SUBARU_CruiseControl, alt_main_bus)) {
+    bool cruise_engaged = GET_BIT(msg, 41U);
+    pcm_cruise_check(cruise_engaged);
     safety.acc_main_on = GET_BIT(msg, 40U);
   }
 
