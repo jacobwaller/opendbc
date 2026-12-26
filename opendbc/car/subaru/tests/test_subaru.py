@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from opendbc.car import Bus, gen_empty_fingerprint, structs
-from opendbc.car.lateral import get_max_angle_vm
+from opendbc.car.lateral import MAX_LATERAL_ACCEL, get_max_angle_vm
 from opendbc.car.subaru.carcontroller import get_safety_CP
 from opendbc.car.subaru.carstate import CarState
 from opendbc.car.subaru.fingerprints import FW_VERSIONS
@@ -86,6 +86,26 @@ class TestSubaruAngleLimits(unittest.TestCase):
           angle = min(get_max_angle_vm(speed, self.vm, self.limits), CarControllerParams.ANGLE_LIMITS.STEER_ANGLE_MAX)
           accel = vm.calc_curvature(math.radians(angle), speed, 0) * speed ** 2
           self.assertLessEqual(accel, CarControllerParams.ANGLE_LIMITS.MAX_LATERAL_ACCEL + 1e-6)
+
+  def test_lateral_accel_limit(self):
+    commanded_accel = 6.0  # m/s^2
+    for speed in np.arange(2.0, 40.5, 0.5).tolist():
+      for sign in (1, -1):
+        with self.subTest(kmh=round(speed * 3.6), turn="left" if sign > 0 else "right"):
+          ci = self.make_angle_controller(speed)
+          vm_car = VehicleModel(ci.CP)
+          requested = sign * math.degrees(vm_car.get_steer_from_curvature(commanded_accel / speed ** 2, speed, 0.0))
+
+          cc = structs.CarControl(latActive=True)
+          cc.actuators.steeringAngleDeg = requested
+
+          worst = 0.0
+          for _ in range(600):
+            actuators, _ = ci.CC.update(cc.as_reader(), ci.CS, 0)
+            curvature = self.vm.calc_curvature(math.radians(actuators.steeringAngleDeg), speed, 0.0)
+            worst = max(worst, abs(curvature) * speed ** 2)
+
+          self.assertLessEqual(worst, MAX_LATERAL_ACCEL + 1e-3)
 
 
 class TestSubaruCruiseState(unittest.TestCase):
